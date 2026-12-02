@@ -2,36 +2,21 @@
  * Tests for token storage
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { existsSync, rmSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
-
-// We'll test the storage functions by temporarily modifying the env
-// In real tests, you might want to mock the env module
+import { describe, it, expect } from 'vitest'
+import { deleteTokens, hasTokens, loadTokens, saveTokens } from '../../src/google/storage.js'
 
 describe('storage', () => {
-  const testDir = join(tmpdir(), 'antigravity-usage-test-' + Date.now())
-  
-  beforeEach(() => {
-    // Create test directory
-    if (!existsSync(testDir)) {
-      mkdirSync(testDir, { recursive: true })
+  it('saves, loads and deletes tokens in the active account', () => {
+    const tokens = {
+      accessToken: 'test-access',
+      refreshToken: 'test-refresh',
+      expiresAt: 123456789,
+      email: 'test@example.com'
     }
+    expect(hasTokens()).toBe(false)
+    saveTokens(tokens)
+    expect(loadTokens()).toEqual(tokens)
+    expect(deleteTokens()).toBe(true)
+    expect(loadTokens()).toBeNull()
   })
-
-  afterEach(() => {
-    // Cleanup
-    if (existsSync(testDir)) {
-      rmSync(testDir, { recursive: true, force: true })
-    }
-  })
-
-  it('should create test directory', () => {
-    expect(existsSync(testDir)).toBe(true)
-  })
-
-  // Note: Full storage tests would require mocking the env module
-  // to point to testDir. These are placeholder tests demonstrating
-  // the test structure.
 })

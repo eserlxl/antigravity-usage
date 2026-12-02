@@ -3,8 +3,14 @@
  */
 
 import { debug } from '../core/logger.js'
-import type { QuotaSnapshot, ModelQuotaInfo, PromptCreditsInfo } from '../quota/types.js'
-import type { LoadCodeAssistResponse, FetchAvailableModelsResponse, ModelInfo } from './cloudcode.js'
+import type { QuotaSnapshot, ModelQuotaInfo, PromptCreditsInfo, QuotaGroupSummaryInfo } from '../quota/types.js'
+import type {
+  LoadCodeAssistResponse,
+  FetchAvailableModelsResponse,
+  ModelInfo,
+  QuotaGroup,
+  RetrieveUserQuotaSummaryResponse
+} from './cloudcode.js'
 
 /**
  * Parse reset time string to milliseconds until reset
@@ -72,6 +78,28 @@ function parsePromptCredits(response: LoadCodeAssistResponse): PromptCreditsInfo
   }
 }
 
+function parseQuotaGroup(group: QuotaGroup): QuotaGroupSummaryInfo {
+  return {
+    displayName: group.displayName,
+    description: group.description,
+    buckets: (group.buckets ?? []).map(bucket => {
+      // Proto3 may omit the fraction when a bucket is exhausted.
+      const fraction = bucket.remainingFraction ?? 0
+      if (!Number.isFinite(fraction)) {
+        throw new Error('Invalid quota bucket fraction')
+      }
+      return {
+        bucketId: bucket.bucketId,
+        displayName: bucket.displayName,
+        window: bucket.window,
+        resetTime: bucket.resetTime,
+        description: bucket.description,
+        remainingPercentage: Math.round(Math.max(0, Math.min(1, fraction)) * 100)
+      }
+    })
+  }
+}
+
 /**
  * Check if a model should be shown in quota display
  * Filter out internal models and only show recommended ones
@@ -106,7 +134,8 @@ function shouldShowModel(modelId: string, model: ModelInfo): boolean {
 export function parseQuotaSnapshot(
   codeAssistResponse: LoadCodeAssistResponse,
   modelsResponse: FetchAvailableModelsResponse,
-  email?: string
+  email?: string,
+  quotaSummary?: RetrieveUserQuotaSummaryResponse
 ): QuotaSnapshot {
   debug('parser', 'Parsing quota snapshot')
 
@@ -128,7 +157,7 @@ export function parseQuotaSnapshot(
 
   debug('parser', `Parsed ${models.length} models`)
 
-  return {
+  const snapshot: QuotaSnapshot = {
     timestamp: new Date().toISOString(),
     method: 'google',
     email,
@@ -136,4 +165,12 @@ export function parseQuotaSnapshot(
     promptCredits,
     models
   }
+  if (quotaSummary?.groups) {
+    try {
+      snapshot.quotaGroups = quotaSummary.groups.map(parseQuotaGroup)
+    } catch (err) {
+      debug('parser', 'Could not parse quota groups', err)
+    }
+  }
+  return snapshot
 }

@@ -2,9 +2,7 @@
  * Tests for wakeup storage module
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import * as fs from 'fs'
-import * as path from 'path'
+import { describe, it, expect } from 'vitest'
 import {
   loadWakeupConfig,
   saveWakeupConfig,
@@ -24,28 +22,7 @@ import {
 } from '../../src/wakeup/storage.js'
 import { getDefaultConfig, type TriggerRecord, type WakeupConfig } from '../../src/wakeup/types.js'
 
-// Mock the env module to use temp directory
-vi.mock('../../src/core/env.js', () => ({
-  getConfigDir: () => '/tmp/antigravity-usage-test'
-}))
-
 describe('Wakeup Storage', () => {
-  const testDir = '/tmp/antigravity-usage-test/wakeup'
-  
-  beforeEach(() => {
-    // Clean up test directory
-    if (fs.existsSync(testDir)) {
-      fs.rmSync(testDir, { recursive: true })
-    }
-  })
-  
-  afterEach(() => {
-    // Clean up after tests
-    if (fs.existsSync(testDir)) {
-      fs.rmSync(testDir, { recursive: true })
-    }
-  })
-  
   describe('Config Operations', () => {
     it('should return null when no config exists', () => {
       const config = loadWakeupConfig()

@@ -24,7 +24,8 @@ describe('quota service', () => {
     vi.mocked(cloudCodeModule.CloudCodeClient).mockImplementation(function() {
       return {
         loadCodeAssist: vi.fn(),
-        fetchAvailableModels: vi.fn()
+        fetchAvailableModels: vi.fn(),
+        retrieveUserQuotaSummary: vi.fn().mockResolvedValue({})
       } as any
     })
   })

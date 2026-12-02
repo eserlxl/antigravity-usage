@@ -1,0 +1,55 @@
+{
+  "loadCodeAssist": {
+    "cloudaicompanionProject": { "id": "quota-fixture" },
+    "planInfo": { "planType": "example", "monthlyPromptCredits": 200 },
+    "availablePromptCredits": 150
+  },
+  "fetchAvailableModels": {
+    "models": {
+      "gemini-4-flash": {
+        "displayName": "Gemini 4 Flash",
+        "quotaInfo": { "remainingFraction": 0.375, "resetTime": "2028-04-02T15:00:00Z" }
+      },
+      "claude-sonnet": {
+        "displayName": "Claude Sonnet",
+        "quotaInfo": { "resetTime": "2028-04-02T16:00:00Z" }
+      }
+    }
+  },
+  "retrieveUserQuotaSummary": {
+    "groups": [
+      {
+        "displayName": "Gemini Models",
+        "description": "Gemini Flash and Pro",
+        "buckets": [
+          {
+            "bucketId": "gemini-weekly",
+            "displayName": "Weekly Limit Remaining",
+            "window": "weekly",
+            "remainingFraction": 0.426,
+            "resetTime": "2028-04-08T10:00:00Z"
+          },
+          {
+            "bucketId": "gemini-5h",
+            "displayName": "Five Hour Limit Remaining",
+            "window": "5h",
+            "remainingFraction": 1,
+            "resetTime": "2028-04-02T15:00:00Z"
+          }
+        ]
+      },
+      {
+        "displayName": "Claude and GPT models",
+        "buckets": [
+          {
+            "bucketId": "3p-weekly",
+            "displayName": "Weekly Limit Remaining",
+            "description": "Shared weekly quota",
+            "window": "weekly",
+            "resetTime": "2028-04-07T11:00:00Z"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -4,7 +4,11 @@
 
 import { debug } from '../core/logger.js'
 import { getTokenManager } from '../google/token-manager.js'
-import { CloudCodeClient, type FetchAvailableModelsResponse } from '../google/cloudcode.js'
+import {
+  CloudCodeClient,
+  type FetchAvailableModelsResponse,
+  type RetrieveUserQuotaSummaryResponse
+} from '../google/cloudcode.js'
 import { parseQuotaSnapshot } from '../google/parser.js'
 import { extractProjectId } from '../google/oauth.js'
 import { 
@@ -85,8 +89,13 @@ async function fetchQuotaGoogle(): Promise<QuotaSnapshot> {
     // Continue without models - we'll still show prompt credits
   }
   
-  // Parse into snapshot with email
-  const snapshot = parseQuotaSnapshot(codeAssistResponse, modelsResponse, email)
+  let quotaSummary: RetrieveUserQuotaSummaryResponse | undefined
+  try {
+    quotaSummary = await client.retrieveUserQuotaSummary()
+  } catch (err) {
+    debug('service', 'Quota group summary unavailable', err)
+  }
+  const snapshot = parseQuotaSnapshot(codeAssistResponse, modelsResponse, email, quotaSummary)
   
   debug('service', 'Quota snapshot created')
   return snapshot

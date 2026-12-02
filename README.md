@@ -24,6 +24,12 @@ A fast, lightweight, and powerful CLI tool to track your Antigravity model quota
 </div>
 
 
+## Fork notes
+
+- This fork includes local daemon discovery and Gemini 4 model support from Hsinchu-AI-Developer.
+- The Google method includes five-hour and weekly `quotaGroups` in `--json` output when the account summary is available, using work from upstream PR #23. Bucket percentages use 0–100. Model fractions use 0–1.
+- Tests use temporary home and config directories and a fake crontab.
+
 ## Quick Start (No Login Required) 🚀
 
 If you have Antigravity running in your IDE (VSCode, JetBrains, etc.), you can check your quota immediately **without logging in**.

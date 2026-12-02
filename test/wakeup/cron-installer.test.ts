@@ -2,8 +2,11 @@
  * Tests for cron installer module
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { execSync } from 'child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import {
   installCronJob,
   uninstallCronJob,
@@ -12,61 +15,38 @@ import {
   isCronSupported
 } from '../../src/wakeup/cron-installer.js'
 
+vi.mock('child_process', async (importOriginal) => ({
+  ...await importOriginal<typeof import('child_process')>(),
+  execSync: vi.fn()
+}))
+
 describe('Cron Installer', () => {
-  // Store original crontab to restore after tests
-  let originalCrontab: string | null = null
-  
-  beforeEach(async () => {
-    // Only run these tests on supported platforms
-    if (!isCronSupported()) {
-      return
-    }
-    
-    // Backup current crontab
-    try {
-      originalCrontab = execSync('crontab -l 2>/dev/null', { encoding: 'utf-8' })
-    } catch {
-      originalCrontab = null
-    }
-    
-    // Clean up any existing antigravity-usage cron jobs for clean test state
-    await uninstallCronJob()
+  function readCrontab(): string {
+    return readFileSync(join(homedir(), 'crontab.txt'), 'utf8')
+  }
+
+  beforeEach(() => {
+    if (!isCronSupported()) return
+
+    const bin = join(homedir(), 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'crontab'), `#!/bin/sh
+case "$1" in
+  -l) exec /bin/cat "$HOME/crontab.txt" ;;
+  -) exec /bin/cat > "$HOME/crontab.txt" ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 })
+    vi.mocked(execSync).mockReturnValue(join(homedir(), 'npm-global', 'bin'))
+    vi.stubEnv('PATH', bin)
   })
-  
-  afterEach(async () => {
-    // Only run cleanup on supported platforms
-    if (!isCronSupported()) {
-      return
-    }
-    
-    // Restore original crontab
-    if (originalCrontab !== null) {
-      execSync('echo "' + originalCrontab.replace(/"/g, '\\"') + '" | crontab -')
-    } else {
-      execSync('crontab -r 2>/dev/null || true')
-    }
-  })
-  
+
   describe('isCronSupported', () => {
-    it('should return true on macOS', () => {
-      if (process.platform === 'darwin') {
-        expect(isCronSupported()).toBe(true)
-      }
-    })
-    
-    it('should return true on Linux', () => {
-      if (process.platform === 'linux') {
-        expect(isCronSupported()).toBe(true)
-      }
-    })
-    
-    it('should return false on Windows', () => {
-      if (process.platform === 'win32') {
-        expect(isCronSupported()).toBe(false)
-      }
+    it('recognizes platforms with cron support', () => {
+      expect(isCronSupported()).toBe(['darwin', 'linux'].includes(process.platform))
     })
   })
-  
+
   describe('installCronJob', () => {
     it('should install a cron job successfully', { skip: !isCronSupported() }, async () => {
       const cronExpression = '0 9 * * *'
@@ -76,7 +56,7 @@ describe('Cron Installer', () => {
       expect(result.cronExpression).toBe(cronExpression)
       
       // Verify it's actually in crontab
-      const crontab = execSync('crontab -l', { encoding: 'utf-8' })
+      const crontab = readCrontab()
       expect(crontab).toContain('antigravity-usage wakeup trigger --scheduled')
       expect(crontab).toContain('antigravity-usage-wakeup')
     })
@@ -85,7 +65,7 @@ describe('Cron Installer', () => {
       const cronExpression = '0 9 * * *'
       await installCronJob(cronExpression)
       
-      const crontab = execSync('crontab -l', { encoding: 'utf-8' })
+      const crontab = readCrontab()
       expect(crontab).toMatch(/^PATH=/m)
     })
     
@@ -93,7 +73,7 @@ describe('Cron Installer', () => {
       const cronExpression = '0 9 * * *'
       await installCronJob(cronExpression)
       
-      const crontab = execSync('crontab -l', { encoding: 'utf-8' })
+      const crontab = readCrontab()
       // Should NOT contain absolute paths to node
       expect(crontab).toContain('antigravity-usage wakeup trigger --scheduled')
       // Should be the simple command on the scheduled line
@@ -109,7 +89,7 @@ describe('Cron Installer', () => {
       // Install second one with different time
       await installCronJob('0 10 * * *')
       
-      const crontab = execSync('crontab -l', { encoding: 'utf-8' })
+      const crontab = readCrontab()
       const cronLines = crontab.split('\n').filter(line => line.includes('antigravity-usage-wakeup'))
       
       // Should only have one entry
@@ -119,23 +99,23 @@ describe('Cron Installer', () => {
     })
     
     it('should return error on Windows', async () => {
-      const originalPlatform = process.platform
-      
-      // Mock platform (note: this won't actually work in vitest, but shows intent)
-      if (process.platform === 'win32') {
-        const cronExpression = '0 9 * * *'
-        const result = await installCronJob(cronExpression)
-        
+      const platform = process.platform
+      try {
+        Object.defineProperty(process, 'platform', { value: 'win32' })
+        const result = await installCronJob('0 9 * * *')
         expect(result.success).toBe(false)
         expect(result.error).toContain('not supported')
         expect(result.manualInstructions).toBeTruthy()
+      } finally {
+        Object.defineProperty(process, 'platform', { value: platform })
       }
     })
   })
-  
+
   describe('uninstallCronJob', () => {
     it('should remove installed cron job', { skip: !isCronSupported() }, async () => {
-      // First install
+      const existing = 'PATH=/example/bin\n15 6 * * * other-job\n'
+      writeFileSync(join(homedir(), 'crontab.txt'), existing)
       await installCronJob('0 9 * * *')
       
       // Then uninstall
@@ -146,6 +126,7 @@ describe('Cron Installer', () => {
       // Verify it's removed
       const installed = await isCronJobInstalled()
       expect(installed).toBe(false)
+      expect(readCrontab()).toBe(existing)
     })
     
     it('should return true when no job is installed', { skip: !isCronSupported() }, async () => {
@@ -189,7 +170,7 @@ describe('Cron Installer', () => {
     it('should detect node bin directory', { skip: !isCronSupported() }, async () => {
       await installCronJob('0 9 * * *')
       
-      const crontab = execSync('crontab -l', { encoding: 'utf-8' })
+      const crontab = readCrontab()
       const pathLine = crontab.split('\n').find(line => line.startsWith('PATH='))
       
       expect(pathLine).toBeTruthy()
@@ -202,7 +183,7 @@ describe('Cron Installer', () => {
     it('should include standard paths', { skip: !isCronSupported() }, async () => {
       await installCronJob('0 9 * * *')
       
-      const crontab = execSync('crontab -l', { encoding: 'utf-8' })
+      const crontab = readCrontab()
       const pathLine = crontab.split('\n').find(line => line.startsWith('PATH='))
       
       expect(pathLine).toContain('/usr/local/bin')
@@ -213,15 +194,9 @@ describe('Cron Installer', () => {
     it('should include npm global bin on macOS/Linux', { skip: !isCronSupported() }, async () => {
       await installCronJob('0 9 * * *')
       
-      try {
-        const npmBin = execSync('npm bin -g', { encoding: 'utf-8' }).trim()
-        const crontab = execSync('crontab -l', { encoding: 'utf-8' })
-        const pathLine = crontab.split('\n').find(line => line.startsWith('PATH='))
-        
-        expect(pathLine).toContain(npmBin)
-      } catch {
-        // npm might not be available in test environment
-      }
+      const pathLine = readCrontab().split('\n').find(line => line.startsWith('PATH='))
+      expect(execSync).toHaveBeenCalledWith('npm bin -g', expect.anything())
+      expect(pathLine).toContain(join(homedir(), 'npm-global', 'bin'))
     })
   })
 })

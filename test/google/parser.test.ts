@@ -5,8 +5,26 @@
 import { describe, it, expect } from 'vitest'
 import { parseQuotaSnapshot } from '../../src/google/parser.js'
 import type { LoadCodeAssistResponse, FetchAvailableModelsResponse } from '../../src/google/cloudcode.js'
+import fixture from '../fixtures/google-quota.json'
 
 describe('parseQuotaSnapshot', () => {
+  it('keeps group percentages within range when the service returns an out-of-range fraction', () => {
+    const group = fixture.retrieveUserQuotaSummary.groups[0]
+    const buckets = [-0.1, 1.1].map(remainingFraction => ({ ...group.buckets[0], remainingFraction }))
+    const snapshot = parseQuotaSnapshot({}, {}, undefined, { groups: [{ ...group, buckets }] })
+
+    expect(snapshot.quotaGroups?.[0].buckets.map(bucket => bucket.remainingPercentage)).toEqual([0, 100])
+  })
+
+  it('retains model data when the summary contains an invalid fraction', () => {
+    const group = fixture.retrieveUserQuotaSummary.groups[0]
+    const buckets = [{ ...group.buckets[0], remainingFraction: NaN }]
+    const snapshot = parseQuotaSnapshot({}, fixture.fetchAvailableModels, undefined, { groups: [{ ...group, buckets }] })
+
+    expect(snapshot.models).toHaveLength(2)
+    expect(snapshot).not.toHaveProperty('quotaGroups')
+  })
+
   it('should parse complete responses', () => {
     const codeAssistResponse: LoadCodeAssistResponse = {
       codeAssistEnabled: true,

@@ -2,23 +2,7 @@
  * Tests for global configuration management
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { existsSync, rmSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
-
-// Mock the env module before importing config
-const testDir = join(tmpdir(), 'antigravity-config-test-' + Date.now())
-
-vi.mock('../../src/core/env.js', () => ({
-  getConfigDir: () => testDir,
-  getAccountsDir: () => join(testDir, 'accounts'),
-  getAccountDir: (email: string) => join(testDir, 'accounts', email),
-  getGlobalConfigPath: () => join(testDir, 'config.json'),
-  getTokensPath: () => join(testDir, 'tokens.json')
-}))
-
-// Import after mocking
+import { describe, it, expect } from 'vitest'
 import {
   loadConfig,
   saveConfig,
@@ -29,20 +13,6 @@ import {
 import { DEFAULT_CONFIG } from '../../src/accounts/types.js'
 
 describe('accounts/config', () => {
-  beforeEach(() => {
-    // Create test directory
-    if (!existsSync(testDir)) {
-      mkdirSync(testDir, { recursive: true })
-    }
-  })
-
-  afterEach(() => {
-    // Cleanup
-    if (existsSync(testDir)) {
-      rmSync(testDir, { recursive: true, force: true })
-    }
-  })
-
   describe('loadConfig', () => {
     it('should return default config when no config file exists', () => {
       const config = loadConfig()

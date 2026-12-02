@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { detectAntigravityProcess } from '../../src/local/process-detector.js'
 import * as child_process from 'child_process'
 
@@ -10,11 +10,7 @@ vi.mock('child_process', () => ({
 describe('process-detector', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    process.env.ANTIGRAVITY_DISABLE_DAEMON_DISCOVERY = 'true'
-  })
-
-  afterEach(() => {
-    delete process.env.ANTIGRAVITY_DISABLE_DAEMON_DISCOVERY
+    vi.stubEnv('ANTIGRAVITY_DISABLE_DAEMON_DISCOVERY', 'true')
   })
 
   describe('detectAntigravityProcess', () => {

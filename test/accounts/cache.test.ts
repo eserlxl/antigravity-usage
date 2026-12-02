@@ -2,23 +2,7 @@
  * Tests for cache management
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { existsSync, rmSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
-
-// Mock the env module before importing cache
-const testDir = join(tmpdir(), 'antigravity-cache-test-' + Date.now())
-
-vi.mock('../../src/core/env.js', () => ({
-  getConfigDir: () => testDir,
-  getAccountsDir: () => join(testDir, 'accounts'),
-  getAccountDir: (email: string) => join(testDir, 'accounts', email),
-  getGlobalConfigPath: () => join(testDir, 'config.json'),
-  getTokensPath: () => join(testDir, 'tokens.json')
-}))
-
-// Import after mocking
+import { describe, it, expect, beforeEach } from 'vitest'
 import {
   isCacheValid,
   getCacheAge,
@@ -33,18 +17,7 @@ describe('accounts/cache', () => {
   const testEmail = 'test@example.com'
   
   beforeEach(() => {
-    // Create test directory
-    if (!existsSync(testDir)) {
-      mkdirSync(testDir, { recursive: true })
-    }
     ensureAccountDir(testEmail)
-  })
-
-  afterEach(() => {
-    // Cleanup
-    if (existsSync(testDir)) {
-      rmSync(testDir, { recursive: true, force: true })
-    }
   })
 
   describe('isCacheValid', () => {

@@ -2,23 +2,9 @@
  * Tests for account storage operations
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { existsSync, rmSync, mkdirSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { tmpdir } from 'node:os'
-
-// Mock the env module before importing storage
-const testDir = join(tmpdir(), 'antigravity-usage-test-' + Date.now())
-
-vi.mock('../../src/core/env.js', () => ({
-  getConfigDir: () => testDir,
-  getAccountsDir: () => join(testDir, 'accounts'),
-  getAccountDir: (email: string) => join(testDir, 'accounts', email),
-  getGlobalConfigPath: () => join(testDir, 'config.json'),
-  getTokensPath: () => join(testDir, 'tokens.json')
-}))
-
-// Import after mocking
+import { describe, it, expect } from 'vitest'
+import { existsSync } from 'node:fs'
+import { getAccountsDir, getAccountDir } from '../../src/core/env.js'
 import {
   ensureAccountsDir,
   ensureAccountDir,
@@ -34,31 +20,17 @@ import type { StoredTokens } from '../../src/quota/types.js'
 import type { AccountMetadata } from '../../src/accounts/types.js'
 
 describe('accounts/storage', () => {
-  beforeEach(() => {
-    // Create test directory
-    if (!existsSync(testDir)) {
-      mkdirSync(testDir, { recursive: true })
-    }
-  })
-
-  afterEach(() => {
-    // Cleanup
-    if (existsSync(testDir)) {
-      rmSync(testDir, { recursive: true, force: true })
-    }
-  })
-
   describe('ensureAccountsDir', () => {
     it('should create accounts directory if it does not exist', () => {
       ensureAccountsDir()
-      expect(existsSync(join(testDir, 'accounts'))).toBe(true)
+      expect(existsSync(getAccountsDir())).toBe(true)
     })
   })
 
   describe('ensureAccountDir', () => {
     it('should create account directory', () => {
       ensureAccountDir('test@example.com')
-      expect(existsSync(join(testDir, 'accounts', 'test@example.com'))).toBe(true)
+      expect(existsSync(getAccountDir('test@example.com'))).toBe(true)
     })
   })
 

@@ -78,6 +78,26 @@ export interface FetchAvailableModelsResponse {
   defaultAgentModelId?: string
 }
 
+export interface QuotaBucket {
+  bucketId: string
+  displayName: string
+  window: string
+  resetTime?: string
+  description?: string
+  remainingFraction?: number
+}
+
+export interface QuotaGroup {
+  displayName: string
+  description?: string
+  buckets?: QuotaBucket[]
+}
+
+export interface RetrieveUserQuotaSummaryResponse {
+  groups?: QuotaGroup[]
+  description?: string
+}
+
 /**
  * Cloud Code API client
  */
@@ -278,6 +298,12 @@ export class CloudCodeClient {
   async fetchAvailableModels(): Promise<FetchAvailableModelsResponse> {
     const body = this.projectId ? { project: this.projectId } : {}
     return this.request<FetchAvailableModelsResponse>('/v1internal:fetchAvailableModels', body)
+  }
+
+  async retrieveUserQuotaSummary(): Promise<RetrieveUserQuotaSummaryResponse> {
+    return this.request<RetrieveUserQuotaSummaryResponse>('/v1internal:retrieveUserQuotaSummary', {
+      project: this.projectId || 'aicode-consumers'
+    })
   }
   
   /**

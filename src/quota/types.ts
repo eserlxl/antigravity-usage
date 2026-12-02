@@ -9,12 +9,28 @@ export interface QuotaSnapshot {
   planType?: string
   promptCredits?: PromptCreditsInfo
   models: ModelQuotaInfo[]
+  quotaGroups?: QuotaGroupSummaryInfo[]
+}
+
+export interface QuotaGroupSummaryInfo {
+  displayName: string
+  description?: string
+  buckets: QuotaGroupBucketInfo[]
+}
+
+export interface QuotaGroupBucketInfo {
+  bucketId: string
+  displayName: string
+  window: string
+  resetTime?: string
+  description?: string
+  remainingPercentage: number // Whole percent, 0 to 100
 }
 
 export interface ModelQuotaInfo {
   label: string
   modelId: string
-  remainingPercentage?: number
+  remainingPercentage?: number // Fraction, 0 to 1
   isExhausted: boolean
   resetTime?: string
   timeUntilResetMs?: number

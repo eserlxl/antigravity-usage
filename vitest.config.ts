@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    maxWorkers: 4,
+    setupFiles: ['./test/setup.ts'],
     include: ['test/**/*.test.ts'],
     coverage: {
       provider: 'v8',
