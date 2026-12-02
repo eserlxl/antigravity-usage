@@ -6,7 +6,10 @@ import https from 'https'
 import http from 'http'
 import { debug } from '../core/logger.js'
 
-const CONNECT_RPC_PATH = '/exa.language_server_pb.LanguageServerService/GetUnleashData'
+const CONNECT_RPC_PATHS = [
+  '/exa.language_server_pb.LanguageServerService/GetUserStatus',
+  '/exa.language_server_pb.LanguageServerService/GetUnleashData'
+]
 const VALID_CONNECT_STATUSES = new Set([200, 401])
 
 export interface ProbeResult {
@@ -48,16 +51,18 @@ export async function probeForConnectAPI(ports: number[], csrfToken?: string, ti
  * Tries HTTPS first, then HTTP
  */
 async function probePort(port: number, csrfToken?: string, timeout = 500): Promise<ProbeResult | null> {
-  // Try HTTPS first (language server typically uses self-signed certs)
-  const httpsResult = await probeHttps(port, timeout, csrfToken)
-  if (httpsResult) {
-    return httpsResult
-  }
-  
-  // Fallback to HTTP
-  const httpResult = await probeHttp(port, timeout, csrfToken)
-  if (httpResult) {
-    return httpResult
+  for (const path of CONNECT_RPC_PATHS) {
+    // Try HTTPS first (language server typically uses self-signed certs)
+    const httpsResult = await probeHttps(port, path, timeout, csrfToken)
+    if (httpsResult) {
+      return httpsResult
+    }
+    
+    // Fallback to HTTP
+    const httpResult = await probeHttp(port, path, timeout, csrfToken)
+    if (httpResult) {
+      return httpResult
+    }
   }
   
   return null
@@ -65,14 +70,14 @@ async function probePort(port: number, csrfToken?: string, timeout = 500): Promi
 
 /**
  * Probe a port with HTTPS (allowing self-signed certificates)
- * Uses Connect RPC GetUnleashData endpoint to verify it's the correct port
+ * Uses Connect RPC endpoints to verify it's the correct port
  */
-function probeHttps(port: number, timeout: number, csrfToken?: string): Promise<ProbeResult | null> {
+function probeHttps(port: number, path: string, timeout: number, csrfToken?: string): Promise<ProbeResult | null> {
   return new Promise((resolve) => {
     const options: https.RequestOptions = {
       hostname: '127.0.0.1',
       port,
-      path: CONNECT_RPC_PATH,
+      path,
       method: 'POST',
       timeout,
       rejectUnauthorized: false, // Allow self-signed certificates
@@ -85,14 +90,14 @@ function probeHttps(port: number, timeout: number, csrfToken?: string): Promise<
     
     const req = https.request(options, (res) => {
       if (res.statusCode && VALID_CONNECT_STATUSES.has(res.statusCode)) {
-        debug('port-prober', `HTTPS Connect RPC probe on port ${port}: status ${res.statusCode} - valid connect port`)
+        debug('port-prober', `HTTPS Connect RPC probe on port ${port} (${path}): status ${res.statusCode} - valid connect port`)
         resolve({
           baseUrl: `https://127.0.0.1:${port}`,
           protocol: 'https',
           port
         })
       } else {
-        debug('port-prober', `HTTPS probe on port ${port}: status ${res.statusCode} - not connect port`)
+        debug('port-prober', `HTTPS probe on port ${port} (${path}): status ${res.statusCode} - not connect port`)
         resolve(null)
       }
       
@@ -120,12 +125,12 @@ function probeHttps(port: number, timeout: number, csrfToken?: string): Promise<
 /**
  * Probe a port with HTTP
  */
-function probeHttp(port: number, timeout: number, csrfToken?: string): Promise<ProbeResult | null> {
+function probeHttp(port: number, path: string, timeout: number, csrfToken?: string): Promise<ProbeResult | null> {
   return new Promise((resolve) => {
     const options: http.RequestOptions = {
       hostname: '127.0.0.1',
       port,
-      path: CONNECT_RPC_PATH,
+      path,
       method: 'POST',
       timeout,
       headers: {
@@ -151,7 +156,7 @@ function probeHttp(port: number, timeout: number, csrfToken?: string): Promise<P
         }
 
         if (res.statusCode && VALID_CONNECT_STATUSES.has(res.statusCode)) {
-          debug('port-prober', `HTTP Connect RPC probe on port ${port}: status ${res.statusCode} - valid connect port`)
+          debug('port-prober', `HTTP Connect RPC probe on port ${port} (${path}): status ${res.statusCode} - valid connect port`)
           resolve({
             baseUrl: `http://127.0.0.1:${port}`,
             protocol: 'http',
@@ -160,7 +165,7 @@ function probeHttp(port: number, timeout: number, csrfToken?: string): Promise<P
           return
         }
 
-        debug('port-prober', `HTTP probe on port ${port}: status ${res.statusCode} - not connect port`)
+        debug('port-prober', `HTTP probe on port ${port} (${path}): status ${res.statusCode} - not connect port`)
         resolve(null)
       })
     })
@@ -175,7 +180,8 @@ function probeHttp(port: number, timeout: number, csrfToken?: string): Promise<P
       req.destroy()
       resolve(null)
     })
-    
+
+    // Send the Connect RPC request body
     req.write(JSON.stringify({ wrapper_data: {} }))
     req.end()
   })

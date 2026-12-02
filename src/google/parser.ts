@@ -28,11 +28,21 @@ function parseResetTime(resetTime?: string): number | undefined {
 function parseModelInfo(modelId: string, model: ModelInfo): ModelQuotaInfo {
   const quotaInfo = model.quotaInfo
 
+  // In proto3 JSON serialization, remainingFraction: 0 is omitted as default value when exhausted,
+  // but resetTime is still present.
+  let remainingPercentage = quotaInfo?.remainingFraction
+  let isExhausted = quotaInfo?.isExhausted ?? (quotaInfo?.remainingFraction === 0)
+
+  if (remainingPercentage === undefined && quotaInfo?.resetTime) {
+    remainingPercentage = 0
+    isExhausted = true
+  }
+
   return {
     label: model.displayName || model.label || modelId,
     modelId: modelId,
-    remainingPercentage: quotaInfo?.remainingFraction,
-    isExhausted: quotaInfo?.isExhausted ?? (quotaInfo?.remainingFraction === 0),
+    remainingPercentage,
+    isExhausted,
     resetTime: quotaInfo?.resetTime,
     timeUntilResetMs: parseResetTime(quotaInfo?.resetTime),
     isAutocompleteOnly: modelId.includes('gemini-2.5') || (model.displayName || '').includes('Gemini 2.5')

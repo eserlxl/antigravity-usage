@@ -4,6 +4,9 @@
 
 import { exec } from 'child_process'
 import { promisify } from 'util'
+import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
+import { join } from 'path'
+import { homedir } from 'os'
 import { debug } from '../core/logger.js'
 
 const execAsync = promisify(exec)
@@ -17,9 +20,16 @@ export interface AntigravityProcessInfo {
 
 /**
  * Detects running Antigravity language server processes
- * Returns process info including PID and extracted command-line arguments
+ * Checks local daemon discovery files first (~/.gemini/antigravity/daemon/hub_*.json),
+ * then falls back to process table scanning.
  */
 export async function detectAntigravityProcess(): Promise<AntigravityProcessInfo | null> {
+  const daemonProcess = await detectFromDaemonFiles()
+  if (daemonProcess) {
+    debug('process-detector', `Found Antigravity process from daemon files: PID ${daemonProcess.pid}`)
+    return daemonProcess
+  }
+
   const platform = process.platform
   
   debug('process-detector', `Detecting Antigravity process on platform: ${platform}`)
@@ -29,6 +39,116 @@ export async function detectAntigravityProcess(): Promise<AntigravityProcessInfo
   } else {
     // macOS and Linux use similar commands
     return detectOnUnix()
+  }
+}
+
+/**
+ * Read daemon discovery metadata from ~/.gemini/antigravity/daemon/hub_*.json
+ */
+async function detectFromDaemonFiles(): Promise<AntigravityProcessInfo | null> {
+  // Allow disabling daemon file detection via env var for testing or legacy mode
+  if (process.env.ANTIGRAVITY_DISABLE_DAEMON_DISCOVERY === 'true') {
+    return null
+  }
+
+  try {
+    const customDaemonDir = process.env.ANTIGRAVITY_DAEMON_DIR
+    const daemonDir = customDaemonDir || join(homedir(), '.gemini', 'antigravity', 'daemon')
+    if (!existsSync(daemonDir)) {
+      return null
+    }
+
+    const files = readdirSync(daemonDir).filter(f => f.startsWith('hub_') && f.endsWith('.json'))
+    if (files.length === 0) {
+      return null
+    }
+
+    // Sort files by mtime descending (newest first)
+    const fileEntries = files.map(file => {
+      const fullPath = join(daemonDir, file)
+      let mtimeMs = 0
+      try {
+        const stat = statSync(fullPath)
+        mtimeMs = stat.mtimeMs
+      } catch {}
+      return { file, fullPath, mtimeMs }
+    }).sort((a, b) => b.mtimeMs - a.mtimeMs)
+
+    // Get active PID set for process validation
+    const activePids = await getActiveAgyPids()
+
+    for (const { file, fullPath } of fileEntries) {
+      try {
+        const content = readFileSync(fullPath, 'utf-8')
+        const data = JSON.parse(content)
+
+        if (data.pid && typeof data.pid === 'number') {
+          // If activePids is available, verify PID belongs to agy.exe
+          if (activePids && !activePids.has(data.pid)) {
+            continue
+          }
+
+          let isAlive = false
+          try {
+            process.kill(data.pid, 0)
+            isAlive = true
+          } catch {
+            isAlive = false
+          }
+
+          if (isAlive) {
+            const port = data.httpPort || data.httpsPort
+            return {
+              pid: data.pid,
+              csrfToken: data.csrfToken,
+              extensionServerPort: port,
+              commandLine: `agy.exe --daemon-file=${file} --hub-port=${port}`
+            }
+          }
+        }
+      } catch (err) {
+        debug('process-detector', `Failed to parse daemon file ${file}`, err)
+      }
+    }
+  } catch (err) {
+    debug('process-detector', 'Error detecting from daemon files', err)
+  }
+
+  return null
+}
+
+/**
+ * Get active language server PID set
+ */
+async function getActiveAgyPids(): Promise<Set<number> | null> {
+  try {
+    if (process.platform === 'win32') {
+      const { stdout } = await execAsync('tasklist /FI "IMAGENAME eq agy.exe" /FO CSV')
+      const pids = new Set<number>()
+      const lines = stdout.split('\n')
+      for (const line of lines) {
+        const match = line.match(/"agy\.exe","(\d+)"/i)
+        if (match) {
+          const pid = parseInt(match[1], 10)
+          if (!isNaN(pid)) {
+            pids.add(pid)
+          }
+        }
+      }
+      return pids.size > 0 ? pids : null
+    } else {
+      const { stdout } = await execAsync('pgrep -f "agy|antigravity"')
+      const pids = new Set<number>()
+      for (const line of stdout.split('\n')) {
+        const pid = parseInt(line.trim(), 10)
+        if (!isNaN(pid)) {
+          pids.add(pid)
+        }
+      }
+      return pids.size > 0 ? pids : null
+    }
+  } catch {
+    return null
   }
 }
 
@@ -165,7 +285,7 @@ async function detectOnWindows(): Promise<AntigravityProcessInfo | null> {
 async function detectOnWindowsPowerShell(): Promise<AntigravityProcessInfo | null> {
   try {
     const { stdout } = await execAsync(
-      'powershell -Command "Get-Process | Where-Object { $_.ProcessName -like \'*antigravity*\' } | Select-Object Id, ProcessName | ConvertTo-Json"'
+      'powershell -Command "Get-Process | Where-Object { $_.ProcessName -like \'*antigravity*\' -or $_.ProcessName -like \'agy*\' } | Select-Object Id, ProcessName | ConvertTo-Json"'
     )
     
     if (!stdout.trim()) {
@@ -185,14 +305,15 @@ async function detectOnWindowsPowerShell(): Promise<AntigravityProcessInfo | nul
         )
         
         const commandLine = cmdLine.trim()
-        if (!commandLine.toLowerCase().includes('antigravity')) {
+        const lowerCmd = commandLine.toLowerCase()
+        if (!lowerCmd.includes('antigravity') && !lowerCmd.includes('agy')) {
           continue
         }
 
         candidates.push({
           pid: proc.Id,
           csrfToken: extractArgument(commandLine, '--csrf_token') || undefined,
-          extensionServerPort: parsePortValue(extractArgument(commandLine, '--extension_server_port')),
+          extensionServerPort: parsePortValue(extractArgument(commandLine, '--extension_server_port')) || parsePortValue(extractArgument(commandLine, '--hub-port')),
           commandLine
         })
       }

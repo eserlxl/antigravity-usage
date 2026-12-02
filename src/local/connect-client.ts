@@ -256,9 +256,14 @@ export class ConnectClient {
     
     // Extract quota info
     const quotaInfo = m.quotaInfo as Record<string, unknown> | undefined
-    const remainingFraction = typeof quotaInfo?.remainingFraction === 'number' ? quotaInfo.remainingFraction : undefined
+    let remainingFraction = typeof quotaInfo?.remainingFraction === 'number' ? quotaInfo.remainingFraction : undefined
     const resetTime = typeof quotaInfo?.resetTime === 'string' ? quotaInfo.resetTime : undefined
     
+    // In proto3 JSON serialization, 0 is omitted when exhausted
+    if (remainingFraction === undefined && resetTime) {
+      remainingFraction = 0
+    }
+
     return {
       modelId,
       displayName: typeof m.label === 'string' ? m.label : undefined,

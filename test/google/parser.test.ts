@@ -164,4 +164,24 @@ describe('parseQuotaSnapshot', () => {
     expect(gemini25).toBeDefined()
     expect(gemini25?.isAutocompleteOnly).toBe(true)
   })
+
+  it('should handle proto3 JSON omitted remainingFraction: 0 when resetTime exists', () => {
+    const modelsResponse: FetchAvailableModelsResponse = {
+      models: {
+        'claude-opus-5-5-medium': {
+          displayName: 'Claude Opus 5.5 (Medium)',
+          quotaInfo: {
+            // remainingFraction omitted by proto3 serialization
+            resetTime: new Date(Date.now() + 7200000).toISOString()
+          }
+        }
+      }
+    }
+
+    const snapshot = parseQuotaSnapshot({}, modelsResponse)
+    const claude = snapshot.models.find(m => m.modelId === 'claude-opus-5-5-medium')
+    expect(claude).toBeDefined()
+    expect(claude?.remainingPercentage).toBe(0)
+    expect(claude?.isExhausted).toBe(true)
+  })
 })

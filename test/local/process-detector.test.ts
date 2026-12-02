@@ -10,6 +10,11 @@ vi.mock('child_process', () => ({
 describe('process-detector', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    process.env.ANTIGRAVITY_DISABLE_DAEMON_DISCOVERY = 'true'
+  })
+
+  afterEach(() => {
+    delete process.env.ANTIGRAVITY_DISABLE_DAEMON_DISCOVERY
   })
 
   describe('detectAntigravityProcess', () => {
